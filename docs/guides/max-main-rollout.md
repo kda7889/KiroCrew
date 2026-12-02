@@ -111,8 +111,8 @@ its dispatch to the shared owner token. The focused backend suite passed 948
 tests; the production frontend build and five MAX panel tests passed. Package
 dependency checks passed in the installed environment. After the switch, the
 service was active without restarts, its dashboard and health endpoints returned
-HTTP 200, and MAX's polling cursor advanced. These checks establish receiver
-connectivity; a new owner-initiated model reply has not yet been verified.
+HTTP 200, and MAX's polling cursor advanced. The paired owner then confirmed
+that `/help` and a model reply both worked through MAX.
 
 The previous 0.13.1+max.4 runtime and a fresh pre-upgrade state archive remain
 on testserver for rollback. The server's `kirocrew` service pins the versioned
