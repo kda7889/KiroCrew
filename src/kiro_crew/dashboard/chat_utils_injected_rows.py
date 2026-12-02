@@ -491,11 +491,10 @@ def app_inject_row(label: str) -> tuple[str, str, dict]:
 
     Both delivery paths (direct dispatch in ``handlers/mcp_apps.py`` and the
     queue drain in ``chat_runner.py``) call this, so the row cannot diverge
-    between them. ``cls`` is a plain CSS class — NEVER a JSON payload: a JSON
-    ``cls`` makes ``_prepare_messages`` replace the stored meta with the
-    cls-derived dict on the HTTP rebuild path, silently dropping
-    ``injectKind`` and with it the row's collapse/fold exemptions. The label
-    travels in ``meta`` only, and is never re-derived from the banner text.
+    between them. ``cls`` is a plain CSS class and the identity (``injectKind``,
+    the label) lives in ``meta``, which the HTTP rebuild sends for an
+    ``inject`` row merged over any ``cls`` meta. The label travels in
+    ``meta`` only, and is never re-derived from the banner text.
     """
     return "inject", "msg msg-inject", {"injectKind": "mcp_app", "appLabel": label}
 
@@ -633,6 +632,15 @@ STEER_POSSIBLY_DELIVERED_NOTE = (
 #: this turn", and background sub-agents are not the turn, so parking the
 #: message behind them would leave the person unable to talk to their session.
 COMPOSER_SEND_META = "composer_send"
+
+#: Queue-entry and row meta key: the text is not the person's (a gateway prompt),
+#: so the drain runs it with ``_text_injected`` and a picture it names stays a
+#: path. A recovery requeue carries it on, and so does the record Resume resends a
+#: failed turn from (``turn_failures._unsent_resend``); the row the drain writes
+#: keeps it for a regenerate of that row, and an edit that changes the text drops
+#: it. Like ``EXPANSIONS_OFF_META_KEY`` it only takes something away, so the
+#: durable queue keeps it across a restart, where the entry loses its kind.
+TEXT_INJECTED_META_KEY = "textInjected"
 
 #: Queue-entry meta key: this entry is an AUTOMATION steer (a work-ledger wake)
 #: that the running turn ended before taking. Its value is the row's

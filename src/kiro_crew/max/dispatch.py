@@ -20,6 +20,7 @@ from kiro_crew.messaging.conversation import ConversationState, reserve_new_gene
 from kiro_crew.messaging.dispatch import ChannelTurn, drive_turn
 from kiro_crew.messaging.inbound_spool import InboundRoute
 from kiro_crew.messaging.link import build_dm_session_key, seed_generation
+from kiro_crew.messaging.queue_drain import owner_token
 from kiro_crew.messaging.session_resume import ResumeReleaseError, persisted_session_agent
 from kiro_crew.start_priority import person_priority
 
@@ -169,7 +170,7 @@ class MaxDispatcher:
                     )
                     return
                 key = resolution.key or key
-            note_user_stop(self.sessions, key)
+            await note_user_stop(self.sessions, key, owner_token("max", (uid,)))
             if running is not None and not running.task.done():
                 running.task.cancel()
             await self.sessions.stop_turn(key)
@@ -262,6 +263,7 @@ class MaxDispatcher:
         decider = TextReplyApprovalDecider(key, self.sessions)
         turn = ChannelTurn(
             channel_type="max",
+            owner=owner_token("max", (uid,)),
             session_key=key,
             conversation_id=f"max:{uid}",
             agent=agent,
