@@ -113,10 +113,15 @@ It has no new approval grant. `/approve`, `/deny` and the shared typed replies
 answer only the current session's pending request; missing or expired requests
 deny. `/stop` records the owner's stop with the shared per-sender queue token and
 asks the session manager to stop before cancelling the adapter task. `/new`
-reserves its generation durably. The namespace
-is per channel and peer; it never folds MAX into a cross-channel unified bucket.
+reserves its generation durably. A MAX conversation bound to a dashboard session
+routes ordinary inbound turns to that session. Each completed user/assistant pair
+is projected into the open dashboard slot and persisted under the same row IDs,
+so the live view and a later reload show one ordered exchange. A restricted
+dashboard session remains unwritten. Native MAX sessions are surfaced in the
+dashboard as MAX chats. The namespace for a native session is per channel and
+peer; it never folds MAX into a cross-channel unified bucket.
 `/sessions` shows recent MAX sessions; `/agent [name]` selects the shared agent
-bucket. Arbitrary dashboard-session adoption, group chats, uploads, buttons,
+bucket. Direct dashboard-session ID adoption, group chats, uploads, buttons,
 streaming edits and remote connection verification are not implemented.
 
 `/web` and `/mobile` mint the existing dashboard login token with a 300-second

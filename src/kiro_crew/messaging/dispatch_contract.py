@@ -164,6 +164,9 @@ class ChannelTurn:
     persist: Optional[Callable[[str, str, bool], None]] = None
     """``(user_text, reply_text, is_new) -> None``, called off the event loop."""
 
+    record_turn: Optional[Callable[[TurnRecord], Awaitable[None]]] = None
+    """Optional loop-side record adapter for channels that also update a live dashboard slot."""
+
     notice: Optional[Callable[[str, Any], Awaitable[None]]] = None
     """``(session_key, provider) -> None`` post-turn threshold handling."""
 

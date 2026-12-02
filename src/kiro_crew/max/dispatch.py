@@ -276,7 +276,8 @@ class MaxDispatcher:
             start_priority=person_priority(inbound.person_origin),
             still_admitted=lambda: transport.access.allowed(int(uid))
             and (self.sessions_ui is None or self.sessions_ui.admitted(uid, key, self._key(uid))),
-            persist=lambda user, reply, new: self._persist(key, user, reply, agent),
+            record_turn=self._record_turn,
+            after_persist=self._surface_new_session,
         )
         started = asyncio.Event()
 
@@ -337,13 +338,53 @@ class MaxDispatcher:
         )
         return chosen
 
-    def _persist(self, key, user, reply, agent):
-        if self.conv_log:
-            from kiro_crew.history import mint_row_mid
+    async def _record_turn(self, record) -> None:
+        if record.kind == "failed" or self.conv_log is None:
+            return
+        from kiro_crew.dashboard.channel_slots import project_channel_turn_live
+        from kiro_crew.dashboard.handlers._shared import _probe_persisted_session
+        from kiro_crew.history import _redact_at_write_boundary
+        from kiro_crew.messaging.upload_gate import session_is_restricted
 
-            self.conv_log.append(key, "user", user, agent=agent, mid=mint_row_mid())
-            if reply:
-                self.conv_log.append(key, "assistant", reply, agent=agent, mid=mint_row_mid())
+        key = record.session_key
+        if await session_is_restricted(
+            self.dashboard_state,
+            key,
+            persisted_probe=_probe_persisted_session,
+            unknown_denies=False,
+        ):
+            return
+        user, reply = await asyncio.to_thread(
+            lambda: (
+                _redact_at_write_boundary("user", record.user_text),
+                _redact_at_write_boundary("assistant", record.reply_text),
+            )
+        )
+        mirror_mids = project_channel_turn_live(
+            self.dashboard_state, key, user, reply, broadcast_user=True
+        )
+        await asyncio.to_thread(self._persist, key, user, reply, record.agent, mirror_mids)
+
+    def _persist(self, key, user, reply, agent, mirror_mids=None):
+        from kiro_crew.history import mint_row_mid
+
+        with self.conv_log.atomic_appends(key):
+            if mirror_mids is not None:
+                user_mid, assistant_mid = mirror_mids
+                self.conv_log.append_if_absent(key, "user", user, agent=agent, mid=user_mid)
+                if reply:
+                    self.conv_log.append_if_absent(
+                        key, "assistant", reply, agent=agent, mid=assistant_mid
+                    )
+            else:
+                self.conv_log.append(key, "user", user, agent=agent, mid=mint_row_mid())
+                if reply:
+                    self.conv_log.append(key, "assistant", reply, agent=agent, mid=mint_row_mid())
+
+    async def _surface_new_session(self) -> None:
+        from kiro_crew.dashboard.channel_slots import surface_dispatcher_session
+
+        await surface_dispatcher_session(self)
 
     async def close(self):
         tasks = [running.task for running in self._turns.values()]
