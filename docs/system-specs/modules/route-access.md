@@ -22,6 +22,9 @@ name**, such as `widgets.reset`) and how long its request and response shape is
 promised (a **tier**). This spec says where a label is recorded and how to pick its
 two parts.
 
+The built-in Companion and Mochi standalone HTML windows carry `apps.window.read`
+labels. These are asset reads; the handler controls access.
+
 **Few routes are labelled yet.** The routes that were registered when the table
 arrived are listed in a baseline instead. A new route must come with a label, and
 the baseline may only shrink.
@@ -112,10 +115,21 @@ not the callers the lists name. A change that opens a served route to apps chang
 `x-crew-available-to` in the same change.
 
 An available operation whose spec describes more than the gateway serves also carries
-`x-crew-not-served-yet`. Today four operations carry it: `POST /v1/responses`, which the
+`x-crew-not-served-yet`. Today sixteen operations carry it: `POST /v1/responses`, which the
 test below checks in full, and `GET /v1/models`, for its response headers, which the
 same test file checks; `GET /v1/responses/{response_id}` and its `input_items`, for
-their response headers, which `test/test_crew_api_response_reads.py` checks. Each check
+their response headers, which `test/test_crew_api_response_reads.py` checks;
+`POST /v1/responses/{response_id}/cancel`, for its headers, which
+`test/test_crew_api_response_cancel.py` checks;
+`POST /v1/conversations` and `GET /v1/conversations/{conversation_id}`, for their
+headers, which `test/test_crew_api_conversations.py` checks; the other four
+conversation operations (the list, the history, the update and the delete), for
+their headers, which `test/test_crew_api_conversation_routes.py` checks;
+`GET /v1/crew/events`, for its headers, which `test/test_crew_api_events.py`
+checks; `GET /v1/crew/approvals` and `GET /v1/crew/approvals/{approval_id}`,
+for their headers, which `test/test_crew_api_public_approvals.py` checks; and
+`GET /v1/crew/bots/{bot_id}/goals` and `GET /v1/crew/bots/{bot_id}/reports`, for
+their headers, which `test/test_crew_api_bot_goals.py` checks. Each check
 sends the request as the owner; none sends one with an app credential. No test
 compares the other available operations with their handlers field by field.
 

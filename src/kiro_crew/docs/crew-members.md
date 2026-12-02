@@ -95,10 +95,15 @@ page is their only home. The right-hand side panel is the chat page's panel with
 two standing tabs: **Dashboard** (the page the Bot publishes itself) and
 **Files** (its workspace). The Dashboard's **Download as HTML** button saves the
 page as it looks now as one file you can open anywhere, offline, or send to
-someone; it does not update after it is saved. Links on the page do not open
-from the saved file: the page runs with the same limits it has in the tab, where
-links open through the dashboard, and a saved file has no dashboard. Artifacts is
-not offered here; Terminal, Browser and
+someone; it does not update after it is saved. In the tab, a link on the page
+to a saved artifact or to a file in the Bot's workspace opens in this side
+panel, as the same link in the Bot's chat does. A link to another dashboard page
+opens in place, and any other link opens in your browser. A link to a file
+outside the workspace opens nothing and says so.
+Links on the page do not open from the saved file: the page runs with the same
+limits it has in the tab, where links open through the dashboard, and a saved
+file has no dashboard. The Artifacts list is not offered here, though an artifact
+a link opens shows as its own panel tab; Terminal, Browser and
 the other views open from the panel's **+** menu.
 
 The identity pill in the thread header opens the Bot's **Profile** card,
@@ -196,19 +201,32 @@ kirocrew agent create --name oncall-2 --display-name "On-call 2" --kiro-agent ki
 kirocrew agent update oncall --workspace incidents
 kirocrew agent update oncall --display-name "On-call"
 kirocrew agent update oncall --model <model-id>
-kirocrew agent update oncall --model ""
+kirocrew agent update oncall --model=
+kirocrew agent update oncall --backend claude
+kirocrew agent update oncall --backend=
 kirocrew agent delete oncall
 ```
 
+`--backend` (on `create` and `update`) pins the agent harness the Bot's own
+chat and its workers run on (`agents.<name>.acp_backend`), and `--backend=`
+clears the pin so the Bot inherits the harness Settings names for Bots again.
+It applies the same rule as the Bot's harness picker and refuses any other
+harness. The command runs outside the gateway, so a harness the gateway has
+found it cannot start on this machine is refused when the Bot's next session
+starts, with the reason. Changing the harness re-checks the Bot's stored
+model and worker model against it with the same offline checks `--model`
+runs. A chat that is already running keeps its harness; the new pin applies
+from the Bot's next new session.
+
 `--model` (on `create` and `update`) sets the Bot's default model, and
-`--model ""` or `--model auto` clears it so the Bot inherits again;
+`--model=` or `--model auto` clears it so the Bot inherits again;
 `agent list` shows the pin, or `(inherit)`. The CLI refuses an id that is not
 shaped like a model id, and a registry spelling kiro-cli does not serve (it
 names the served one). It cannot check whether your account serves an id, since
 that needs a running session; the crew editor in the dashboard does check.
 
 Renaming changes only the name a Bot shows: its agent name, short name,
-chat, schedules and memory stay where they are, and `--display-name ""` goes
+chat, schedules and memory stay where they are, and `--display-name=` goes
 back to showing the agent name. A name another Bot already shows is
 refused, as is one with line breaks or hidden characters. A Bot can also
 take a new name itself: tell it in its own chat what to call it, and it renames
@@ -282,6 +300,19 @@ A Bot's **Goals** tab (Profile card) holds what it works toward:
   number. It reads **Not reported** when no session reported a charge,
   **At least** when part of the count was dropped, and **Still counting**
   while the count is being read.
+- **Usage.** What the Bot used over **Today**, **7 days** (the default) or
+  **30 days**: its own chat, with its heartbeat and check-ins, the sessions
+  doing its tasks, and its scheduled jobs' runs and the replies typed in their
+  chats. A schedule counts under the Bot it runs as, which is fixed when the
+  schedule is made. It shows credits (or the dollar cost, on an agent
+  that bills in dollars), model calls and input and output tokens. Credits
+  read 0.00 for a period with no charge, as on the Daily History; any other
+  figure no agent reported reads **Not reported**, never 0. **At least** means
+  some task sessions may be missing or the schedules could not be read, and
+  **Still counting** shows while the count is read the first time or another
+  period is being read. Not counted: a removed job's runs, workers its
+  scheduled runs start, channel threads and sub-agent turns. The count starts
+  again when the Bot's chat moves to a new memory store.
 - **Milestones.** Key results that show how far it is from its goals, one
   shared set, each showing the numbers of the goals it serves. The Bot
   works them out, links each to its goals, and proposes them on one card
@@ -386,7 +417,8 @@ instead of opening a new chat, so the bot keeps its worker there
 ([discord-integration.md](discord-integration.md)).
 
 In Slack, send `!bot <name>` as a thread's first message to run that thread as
-the Bot, as a channel bound to it does (`!bot off` goes back;
+the Bot, as a channel bound to it does (`!bot off` goes back, unless the Bot keeps
+its own memory;
 [slack-integration.md](slack-integration.md)). Slack's other per-thread command,
 `!ta <name>` (`!ta off` clears it), resolves the name against the agent spec
 files in `~/.kiro/agents/`, not against your roster, so it picks a **template**.

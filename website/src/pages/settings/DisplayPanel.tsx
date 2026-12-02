@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { useZoomCtx } from '../../hooks/ZoomProvider'
 import type { FontFamily } from '../../hooks/useZoom'
 import { useTheme } from '../../hooks/useTheme'
+import { useThemeSheetsPrewarm } from '../../hooks/themeSheetsPrewarm'
 import type { ColorTheme, ModePreference } from '../../hooks/useTheme'
 import { useUIMode } from '../../hooks/useUIMode'
 import { SettingsSection, SettingsCard, SettingsSelect, SettingsStepper, SettingsButtonGroup, SettingsInput, SettingsCombobox, SettingsToggle } from '../../components/settings'
@@ -45,11 +46,12 @@ import { useGatewayPlatform } from '../../hooks/useGatewayPlatform'
 import { ThemeDroppedRulesNotice } from './ThemeDroppedRulesNotice'
 import { ThemeExperienceSettings } from './ThemeExperienceSettings'
 import { TaskRunnerSetting } from './TaskRunnerSetting'
+import { ThemeScheduleMethodSetting } from './ThemeScheduleMethodSetting'
 import { ChannelsSetting } from './ChannelsSetting'
 import ErrorNotice from '../../components/ErrorNotice'
 import { REMOTE_EDITORS } from '../../utils/remoteEditorUrl'
 import { useImeGuard } from '../../hooks/useImeGuard'
-import type { ThemeSchedule } from '../../utils/themeSchedule'
+import { isLatitude, isLongitude, type ThemeSchedule } from '../../utils/themeSchedule'
 import { useBranding } from '../../hooks/useBranding'
 import { useLiquidGlass } from '../../hooks/useLiquidGlass'
 import { useExplorePreview } from '../../hooks/usePreviewFlag'
@@ -115,7 +117,7 @@ const MINIMIZE_TO_TRAY_LOCKED_NOTE_ID = 'minimize-to-tray-locked-note'
 
 export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
   const ime = useImeGuard()
-  const { language, detected: detectedLanguage, setLanguage, syncFailed: langSyncFailed, catalogFailed: langCatalogFailed } = useLanguage()
+  const { language, resolved: resolvedLanguage, detected: detectedLanguage, setLanguage, syncFailed: langSyncFailed, catalogFailed: langCatalogFailed } = useLanguage()
   const { zoom, zoomSupported, zoomIn, zoomOut, setZoom, family, setFontFamily, customFontFamily, setCustomFontFamily, customFontLigatures, setCustomFontLigatures } = useZoomCtx()
   // Shortcut label for the zoom hint/description: ⌘ on macOS, Ctrl elsewhere.
   const modKey = /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
@@ -136,7 +138,10 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
     customThemesLoadError,
     customThemesLoaded,
     customThemeDataMap,
+    prewarmThemeSheets,
   } = useTheme()
+  // The theme picker is on this panel: ready the installed packs once it is idle.
+  useThemeSheetsPrewarm(prewarmThemeSheets)
   // Scheduled's times are saved on blur: a time field reports every segment it
   // edits, and '' while one is cleared, so saving each edit would re-theme the
   // dashboard and write the workspace once per keystroke. After a refused save
@@ -148,6 +153,9 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
     const changed = next.light !== schedule.light || next.dark !== schedule.dark
     if (next.light && next.dark && (changed || scheduleSaveFailed)) setSchedule(next)
   }
+  // While the sun decides here, the two times are only the fallback for where no location is set.
+  const sunDecides = preference === 'schedule' && schedule.method === 'sun'
+    && isLatitude(schedule.latitude) && isLongitude(schedule.longitude)
   // The load-error notice is shown only for a pack that is actually unstyled.
   // `installedThemeLoadFailed` is derived in the provider from the selection,
   // the catalog and the detail map, so a failed reload whose last good detail
@@ -254,7 +262,7 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
     accessSupported: customFontAccessSupported,
     lastResult: customFontDetectResult,
     enumerate: enumerateCustomFonts,
-  } = useFontOptions('all')
+  } = useFontOptions('all', resolvedLanguage)
   const customFontPreview = (fam: string) => ({ previewFontFamily: proportionalFontStack(fam) })
   const customFontOptions = useMemo(
     () => customFontFamilies.map(fam => ({ value: fam, label: fam, ...customFontPreview(fam) })),
@@ -288,6 +296,7 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
     dashboard?: {
       recent_tint_count?: number
       show_unread_dot?: boolean
+      expand_linked_items?: boolean
       command_bar_enabled?: boolean
       milestones_enabled?: boolean
       terminal?: { shell?: string; completion?: { enabled?: boolean }; reuse_current?: boolean; external_app?: string }
@@ -341,6 +350,20 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
     applyToCache: (cached, value) => setConfigPathValue(cached as KirocrewCfg, 'dashboard.show_unread_dot', value),
     onFailure: () => setUnreadDotError(i18nT('pages.settings.displayPanel.show_unread_dot_save_failed')),
     onSupersede: () => setUnreadDotError(null),
+  }))
+
+  // Session cards start with their linked-items strip open (dashboard.expand_linked_items).
+  // Off by default; only a literal `true` is on, the same rule ChatSidebar reads.
+  const shownExpandLinks = overlay.shown('dashboard.expand_linked_items', mcQ.data?.dashboard?.expand_linked_items === true)
+  const [expandLinksError, setExpandLinksError] = useState<string | null>(null)
+  const expandLinksMut = useMutation(overlay.mutationOpts<boolean>({
+    queryKey: ['kirocrewConfig'],
+    mutationFn: (value: boolean) => api.patchConfig('dashboard.expand_linked_items', value),
+    path: () => 'dashboard.expand_linked_items',
+    displayValue: v => v,
+    applyToCache: (cached, value) => setConfigPathValue(cached as KirocrewCfg, 'dashboard.expand_linked_items', value),
+    onFailure: () => setExpandLinksError(i18nT('pages.settings.displayPanel.expand_linked_items_save_failed')),
+    onSupersede: () => setExpandLinksError(null),
   }))
 
   // What the quick-search shortcut opens (dashboard.command_bar_enabled): the
@@ -1383,9 +1406,14 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
             onChange={v => setTheme(v as ModePreference)} />
           {preference === 'schedule' && (
             <>
-              <SettingsInput type="time" label={i18nT('pages.settings.displayPanel.theme_schedule_light_from')} hint={i18nT('pages.settings.displayPanel.theme_schedule_light_from_hint')} value={scheduleDraft.light ?? schedule.light}
+              <ThemeScheduleMethodSetting />
+              <SettingsInput type="time" label={sunDecides ? i18nT('pages.settings.displayPanel.theme_schedule_light_from_fallback') : i18nT('pages.settings.displayPanel.theme_schedule_light_from')}
+                hint={sunDecides ? i18nT('pages.settings.displayPanel.theme_schedule_fixed_fallback_hint') : i18nT('pages.settings.displayPanel.theme_schedule_light_from_hint')}
+                value={scheduleDraft.light ?? schedule.light}
                 onChange={light => setScheduleDraft(d => ({ ...d, light }))} onBlur={commitSchedule} configKey="dashboard.theme_schedule_light" />
-              <SettingsInput type="time" label={i18nT('pages.settings.displayPanel.theme_schedule_dark_from')} hint={i18nT('pages.settings.displayPanel.theme_schedule_dark_from_hint')} value={scheduleDraft.dark ?? schedule.dark}
+              <SettingsInput type="time" label={sunDecides ? i18nT('pages.settings.displayPanel.theme_schedule_dark_from_fallback') : i18nT('pages.settings.displayPanel.theme_schedule_dark_from')}
+                hint={sunDecides ? i18nT('pages.settings.displayPanel.theme_schedule_fixed_fallback_hint') : i18nT('pages.settings.displayPanel.theme_schedule_dark_from_hint')}
+                value={scheduleDraft.dark ?? schedule.dark}
                 onChange={dark => setScheduleDraft(d => ({ ...d, dark }))} onBlur={commitSchedule} configKey="dashboard.theme_schedule_dark" />
               {/* No hand-off: navigating away would discard `scheduleDraft`,
                   `shellDraft` or `installValue` on this panel. Leaving a time
@@ -1524,6 +1552,7 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
 
         case 'sidebar':
           return (
+      <>
       <SettingsSection title={i18nT('pages.settings.displayPanel.sidebar_colors')}>
         <SettingsCard>
           <SettingsButtonGroup
@@ -1583,6 +1612,24 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
           </div>
         </SettingsCard>
       </SettingsSection>
+      {/* Not a color setting, so it has its own section, named with the
+          "session cards" term the other card settings use. */}
+      <SettingsSection title={i18nT('pages.settings.displayPanel.session_cards')}>
+        <SettingsCard>
+          <SettingsToggle
+            label={i18nT('pages.settings.displayPanel.expand_linked_items')}
+            hint={i18nT('pages.settings.displayPanel.expand_linked_items_desc')}
+            checked={shownExpandLinks}
+            onChange={v => expandLinksMut.mutate(v)}
+            disabled={expandLinksMut.isPending || !mcQ.isSuccess}
+            configKey="dashboard.expand_linked_items"
+          />
+          {/* No hand-off: `shellDraft` and `installValue` are unsaved local drafts
+              on this panel that navigation would discard. */}
+          <ErrorNotice message={expandLinksError} variant="inline" />
+        </SettingsCard>
+      </SettingsSection>
+      </>
           )
 
         default:

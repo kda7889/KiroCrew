@@ -670,19 +670,24 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _KAS_REMOTE_WRAPPER_SERVER,
         _LEGACY_OPTION_KIND,
         _PI_MCP_NAME_UNSAFE,
+        _POWERSHELL_WRAPPER_FLAGS,
         _SPEC_OPTION_KINDS,
         _WORKSPACE_PATH_ARGUMENTS,
         CLAUDE_CREW_PLACED_MCP_SOURCE,
         GATE_ENVELOPE_MARKER,
         REFUSAL_FOREIGN_SERVER,
+        REFUSAL_REUSED_CALL_ID,
         REFUSAL_UNCLASSIFIED_CALL,
         STRANDS_BUILTIN_TOOL_KINDS,
         STRANDS_SIDE_READ_ONLY_REFUSAL,
         StrandsCallIdentity,
         _anchored_in_workspace,
+        _args_name_another_call,
         _envelope_mcp_owner,
+        _is_cached_command,
         _is_kas_remote_builtin,
         _pi_connection_identity,
+        _shell_words,
         _workspace_call_arguments,
         asks_allow_always,
         bridged_title_identity,
@@ -695,6 +700,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         is_strands_side_read,
         kas_consent_tool,
         kas_managed_ask,
+        log_reused_call_id,
         offered_allow_id,
         pi_mcp_title,
         reject_option_id,
@@ -752,6 +758,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _antigravity_named_paths,
         _antigravity_other_commands,
         _antigravity_stated_commands,
+        _bounded_harness_tool_name,
         _harness_identifier,
         _kiro_mcp_server_name,
         _kiro_tool_name,
@@ -816,6 +823,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     import os  # noqa: F401
     import posixpath  # noqa: F401
     import re  # noqa: F401
+    import shlex  # noqa: F401
     import unicodedata  # noqa: F401
     from collections.abc import (  # noqa: F401
         Iterable,
@@ -835,6 +843,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     )
     from urllib.request import url2pathname  # noqa: F401
 
+    from kiro_crew.hook_output import SPEC_HOOK_OUTPUT_CHAR_CAP  # noqa: F401
     from kiro_crew.platform.tool_paths import _TARGET_PATH_MAX_NODES  # noqa: F401
 
 

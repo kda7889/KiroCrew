@@ -153,6 +153,9 @@ def register(app: web.Application) -> None:
     app.router.add_get(
         "/api/chat/slots/{slot}/history/around", chat_history_search.api_chat_slot_history_around
     )
+    app.router.add_get(
+        "/api/chat/slots/{slot}/history/counts", chat_history_search.api_chat_slot_history_counts
+    )
     # Remote dispatch (Feature Preview): a hub reads and steers the work item this
     # crew's slot was born bound to. 404 with the preview off.
     app.router.add_get("/api/chat/slots/{slot}/work-item", api_chat_slot_work_item_get)
@@ -197,6 +200,7 @@ def register(app: web.Application) -> None:
     app.router.add_post(
         "/api/chat/slots/{slot}/steers/{mid}/retract", chat.api_chat_slot_steer_retract
     )
+    app.router.add_get("/api/chat/slots/{slot}/close-preview", chat.api_chat_slot_close_preview)
     app.router.add_delete("/api/chat/slots/{slot}", chat.api_chat_slot_delete)
     app.router.add_post("/api/chat/slots/{slot}/discard", chat.api_chat_slot_discard)
     app.router.add_post(
@@ -222,6 +226,7 @@ def register(app: web.Application) -> None:
     app.router.add_get("/api/chat/slots/{slot}/steering", api_chat_slot_steering)
     app.router.add_post("/api/chat/slots/{slot}/ultracode", chat.api_chat_slot_ultracode)
     app.router.add_post("/api/chat/slots/{slot}/fast", chat.api_chat_slot_fast_mode)
+    app.router.add_post("/api/chat/slots/{slot}/auto-mode", chat.api_chat_slot_auto_mode)
     app.router.add_post("/api/chat/slots/{slot}/approve-for-me", chat.api_chat_slot_approve_for_me)
     app.router.add_put("/api/chat/slots/{slot}/steering", api_chat_slot_steering_switch)
     app.router.add_post("/api/chat/slots/{slot}/workspace", chat.api_chat_slot_workspace)
