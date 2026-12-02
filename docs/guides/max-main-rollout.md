@@ -29,6 +29,10 @@ existing persistent assistant with its own conversation and project context.
 A **session** is a conversation history. Choosing a session continues that
 history; it does not create or reconfigure a Bot. Create Bot chats in the
 normal dashboard first. While a turn is running, stop it before switching.
+When MAX is linked to a dashboard chat, ordinary messages and model replies
+appear live in that same chat and remain there after reload. Dashboard messages
+continue to reach the linked MAX conversation. `/help`, `/sessions` and other
+MAX controls stay on the MAX surface.
 
 Tool approvals accept `1` (once), `2` (deny), `3` (trust this session),
 `/approve` or `/deny`. The displayed English option text also works. Trust is

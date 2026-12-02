@@ -85,6 +85,29 @@ def _channel_turn(renderer: Any, **kw: Any) -> ChannelTurn:
 
 
 class TestDriveTurn:
+    def test_loop_side_record_adapter_updates_live_channel_without_legacy_write(self) -> None:
+        records: list[TurnRecord] = []
+        legacy: list[tuple[str, str, bool]] = []
+        loop_thread = threading.get_ident()
+
+        async def record(turn_record: TurnRecord) -> None:
+            assert threading.get_ident() == loop_thread
+            records.append(turn_record)
+
+        turn = _channel_turn(
+            RecordingRenderer(),
+            persist=lambda user, reply, new: legacy.append((user, reply, new)),
+            record_turn=record,
+        )
+        sessions = FakeSessions(ScriptedProvider([text("reply"), complete()]))
+
+        asyncio.run(drive_turn(turn, sessions=sessions, ctx_builder=RecordingCtxBuilder()))
+
+        assert [(item.kind, item.user_text, item.reply_text) for item in records] == [
+            ("answered", "hi", "reply")
+        ]
+        assert legacy == []
+
     def test_persists_the_raw_reply_with_the_first_acquires_newness(self) -> None:
         persisted: list[tuple[str, str, bool]] = []
         sessions = FakeSessions(ScriptedProvider([text("  "), complete()]), is_new=True)

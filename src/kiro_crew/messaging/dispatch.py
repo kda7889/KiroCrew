@@ -1712,9 +1712,15 @@ async def drive_turn(turn: ChannelTurn, *, sessions: Any, ctx_builder: Any) -> N
         dispatcher=None,
         agent=lambda: turn.agent,
         record=(
-            exchange_writer(lambda _key, user, reply, is_new, _agent: persist(user, reply, is_new))
-            if persist is not None
-            else None
+            turn.record_turn
+            if turn.record_turn is not None
+            else (
+                exchange_writer(
+                    lambda _key, user, reply, is_new, _agent: persist(user, reply, is_new)
+                )
+                if persist is not None
+                else None
+            )
         ),
         notice=(
             (lambda _where, key, provider: notice(key, provider)) if notice is not None else None

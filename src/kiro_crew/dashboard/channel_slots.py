@@ -110,6 +110,7 @@ RECONCILE_INTERVAL_SECS = 30
 #: Human-facing label per channel namespace, used only when a session has no
 #: title of its own yet (first turn still in flight).
 _CHANNEL_LABELS: dict[str, str] = {
+    "max": "MAX",
     "slack": "Slack",
     "discord": "Discord",
     "telegram": "Telegram",
