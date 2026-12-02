@@ -2,10 +2,11 @@
 
 The [MAX integration module](../../integrations/max/README.md) adds MAX private messages to Kiro Crew.
 Its release bundle contains the adapter and integration files rather than the
-whole application; this public fork hosts development and contributions. The supported installed
-backport is **0.13.1+max.4**, based on the official 0.13.1 wheel. The regular
-source tree also contains the MAX adapter. Start here when installing or
-continuing this work; `max-candidate.md` records earlier experiments.
+whole application; this public fork hosts development and contributions. The
+source tree includes MAX on Kiro Crew **0.16.0**. The historical focused backport
+**0.13.1+max.4**, based on the official 0.13.1 wheel, remains available for
+rollback. Start here when installing or continuing this work; `max-candidate.md`
+records earlier experiments.
 
 ## Everyday use
 
@@ -40,7 +41,7 @@ The navigation follows the built-in Telegram channel: the shared
 binding validation. Picker buttons are scoped to the paired owner, message and
 expiring nonce. MAX-specific code handles MAX API messages and callbacks.
 
-## Install the focused backport
+## Historical focused backport
 
 Python 3.12+, Git and uv are needed to build. Use the upstream
 [installation guide](install.md) for Crew setup and model authentication. Build
@@ -104,6 +105,21 @@ external HTTPS endpoint on port 443, `MAX_WEBHOOK_SECRET` and the owner-only
 
 ## Verification and deployment record
 
+On 2026-12-03, the testserver service was switched to an isolated 0.16.0 source
+install from the fork's main branch. The upstream merge retains MAX and adapts
+its dispatch to the shared owner token. The focused backend suite passed 948
+tests; the production frontend build and five MAX panel tests passed. Package
+dependency checks passed in the installed environment. After the switch, the
+service was active without restarts, its dashboard and health endpoints returned
+HTTP 200, and MAX's polling cursor advanced. These checks establish receiver
+connectivity; a new owner-initiated model reply has not yet been verified.
+
+The previous 0.13.1+max.4 runtime and a fresh pre-upgrade state archive remain
+on testserver for rollback. The server's `kirocrew` service pins the versioned
+0.16.0 environment, so the mutable `crew-venv-current` link does not change the
+running gateway. Kiro model sign-in is a separate prerequisite from MAX
+connectivity.
+
 The max.4 source suite passed **180 tests** (including the build recipe tests); the isolated installed-wheel suite
 passed **148 tests** with the root host-isolation fixtures retained. Regression
 coverage includes real configuration defaults, request ID zero, session trust,
@@ -112,9 +128,8 @@ binding failure, exact-secret screening, API wire format and send pacing.
 The owner confirmed MAX pairing, a normal model reply, then max.4 menus,
 conversation selection and a real tool permission interaction on testserver.
 
-The testserver system service pins its `ExecStart` directly to the versioned
-max.4 environment. This protects it from changes to the mutable current-runtime
-symlink. Existing AppArmor profiles and nine pre-existing host repairs remain
+The former testserver system service pinned its `ExecStart` directly to the versioned
+max.4 environment. Existing AppArmor profiles and nine pre-existing host repairs remain
 in force; all 87 runtime distributions satisfy dependency checks. A private
 operator artifact directory retains the wheel, audit, host patch and exact
 constraints; root-only rollback records retain the previous service setting.
