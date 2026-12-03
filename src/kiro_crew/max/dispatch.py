@@ -1,6 +1,7 @@
 """Small MAX adapter around shared command, session, turn and approval logic."""
 
 import asyncio
+import logging
 from dataclasses import dataclass
 
 from kiro_crew.agent_switch_command import (
@@ -261,6 +262,14 @@ class MaxDispatcher:
         agent = await self._session_agent(uid, key)
         renderer = MaxRenderer(transport, uid, key)
         decider = TextReplyApprovalDecider(key, self.sessions)
+        recorded_answer = False
+
+        async def record_turn(record):
+            nonlocal recorded_answer
+            if record.kind != "failed":
+                recorded_answer = True
+            await self._record_turn(record)
+
         turn = ChannelTurn(
             channel_type="max",
             owner=owner_token("max", (uid,)),
@@ -276,19 +285,41 @@ class MaxDispatcher:
             start_priority=person_priority(inbound.person_origin),
             still_admitted=lambda: transport.access.allowed(int(uid))
             and (self.sessions_ui is None or self.sessions_ui.admitted(uid, key, self._key(uid))),
-            record_turn=self._record_turn,
+            record_turn=record_turn,
             after_persist=self._surface_new_session,
         )
         started = asyncio.Event()
 
+        async def report_failure():
+            try:
+                await self._record_failed_turn(key, agent, text)
+            except Exception:
+                logging.getLogger(__name__).warning(
+                    "MAX failed turn could not be recorded", exc_info=True
+                )
+            try:
+                await transport.send_message(uid, "Ответ не получен. Проверьте состояние агента.")
+            except Exception:
+                logging.getLogger(__name__).warning(
+                    "MAX failed turn notice could not be delivered", exc_info=True
+                )
+
         async def run():
             started.set()
             try:
-                await drive_turn(turn, sessions=self.sessions, ctx_builder=self.ctx_builder)
+                outcome = await drive_turn(
+                    turn, sessions=self.sessions, ctx_builder=self.ctx_builder
+                )
+                if (
+                    outcome is not None
+                    and outcome.verdict.value == "failed"
+                    and not recorded_answer
+                ):
+                    await report_failure()
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 -- report a fixed error without provider secrets
-                await transport.send_message(uid, "MAX turn failed. Check the dashboard.")
+                await report_failure()
             finally:
                 entry = pending_for(key, uid)
                 if entry:
@@ -364,6 +395,42 @@ class MaxDispatcher:
             self.dashboard_state, key, user, reply, broadcast_user=True
         )
         await asyncio.to_thread(self._persist, key, user, reply, record.agent, mirror_mids)
+
+    async def _record_failed_turn(self, key, agent, text) -> None:
+        if self.conv_log is None:
+            return
+        from kiro_crew.dashboard.channel_slots import (
+            project_channel_row_live,
+            project_channel_turn_live,
+        )
+        from kiro_crew.dashboard.handlers._shared import _probe_persisted_session
+        from kiro_crew.history import _redact_at_write_boundary, mint_row_mid
+        from kiro_crew.messaging.upload_gate import session_is_restricted
+
+        if await session_is_restricted(
+            self.dashboard_state,
+            key,
+            persisted_probe=_probe_persisted_session,
+            unknown_denies=False,
+        ):
+            return
+        user = await asyncio.to_thread(_redact_at_write_boundary, "user", text)
+        error = "Ответ не получен. Проверьте состояние агента."
+        mids = project_channel_turn_live(self.dashboard_state, key, user, "", broadcast_user=True)
+        error_mid = project_channel_row_live(
+            self.dashboard_state, key, "error", error, "msg msg-err"
+        )
+
+        def persist():
+            with self.conv_log.atomic_appends(key):
+                self.conv_log.append_if_absent(
+                    key, "user", user, agent=agent, mid=mids[0] if mids else mint_row_mid()
+                )
+                self.conv_log.append_if_absent(
+                    key, "error", error, agent=agent, mid=error_mid or mint_row_mid()
+                )
+
+        await asyncio.to_thread(persist)
 
     def _persist(self, key, user, reply, agent, mirror_mids=None):
         from kiro_crew.history import mint_row_mid

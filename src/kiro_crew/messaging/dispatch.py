@@ -1692,7 +1692,7 @@ class ChannelTurns:
         return self._outcome(verdict, monitor, acquired=_acquired)
 
 
-async def drive_turn(turn: ChannelTurn, *, sessions: Any, ctx_builder: Any) -> None:
+async def drive_turn(turn: ChannelTurn, *, sessions: Any, ctx_builder: Any) -> TurnOutcome:
     """Run one authorized inbound message end to end, from a :class:`ChannelTurn`.
 
     The compatibility entry for the dispatchers that still describe each turn
@@ -1728,7 +1728,7 @@ async def drive_turn(turn: ChannelTurn, *, sessions: Any, ctx_builder: Any) -> N
         surface=turn.after_persist,
         restricted=_restricted,
     )
-    await turns._run_admitted(
+    return await turns._run_admitted(
         Asker(
             turn.session_key,
             turn.conversation_id,

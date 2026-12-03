@@ -36,6 +36,7 @@ from kiro_crew.messaging.dispatch import (
     TOOLLESS_TURN_AGENT,
     ChannelTurn,
     TurnRecord,
+    Verdict,
     drive_turn,
     exchange_writer,
 )
@@ -101,12 +102,15 @@ class TestDriveTurn:
         )
         sessions = FakeSessions(ScriptedProvider([text("reply"), complete()]))
 
-        asyncio.run(drive_turn(turn, sessions=sessions, ctx_builder=RecordingCtxBuilder()))
+        outcome = asyncio.run(
+            drive_turn(turn, sessions=sessions, ctx_builder=RecordingCtxBuilder())
+        )
 
         assert [(item.kind, item.user_text, item.reply_text) for item in records] == [
             ("answered", "hi", "reply")
         ]
         assert legacy == []
+        assert outcome.verdict is Verdict.ANSWERED
 
     def test_persists_the_raw_reply_with_the_first_acquires_newness(self) -> None:
         persisted: list[tuple[str, str, bool]] = []

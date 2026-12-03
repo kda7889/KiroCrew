@@ -285,6 +285,36 @@ async def test_dispatch_uses_shared_turn_and_isolates_agent_session(monkeypatch,
 
 
 @pytest.mark.asyncio
+async def test_failed_provider_start_records_inbound_and_notifies_max(monkeypatch):
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.max import dispatch
+    from kiro_crew.max.access import OwnerAccess
+    from kiro_crew.max.transport import MaxTransport
+    from kiro_crew.messaging.dispatch_contract import TurnOutcome, Verdict
+    from kiro_crew.messaging.transport import InboundMessage
+
+    async def drive(_turn, **_kwargs):
+        return TurnOutcome(Verdict.FAILED)
+
+    monkeypatch.setattr(dispatch, "drive_turn", drive)
+    sessions = SimpleNamespace(is_busy=lambda key: False, max_generation=lambda key: 0)
+    router = dispatch.MaxDispatcher(sessions, None, KiroCrewConfig())
+    router.transport = MaxTransport(Wire(), OwnerAccess([42], lambda uid: None), None, None)
+    recorded = []
+
+    async def record(key, agent, text):
+        recorded.append((key, agent, text))
+
+    monkeypatch.setattr(router, "_record_failed_turn", record)
+    await router.handle_message(InboundMessage("max", "42", "42", "from MAX"))
+    await router._turns["42"].task
+
+    assert len(recorded) == 1
+    assert recorded[0][2] == "from MAX"
+    assert router.transport.client.sent[-1][1] == "Ответ не получен. Проверьте состояние агента."
+
+
+@pytest.mark.asyncio
 async def test_login_requires_external_https_and_uses_existing_token(monkeypatch):
     from kiro_crew.dashboard import token_auth
     from kiro_crew.max.login import login_link
