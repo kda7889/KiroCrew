@@ -120,6 +120,11 @@ so the live view and a later reload show one ordered exchange. A restricted
 dashboard session remains unwritten. Native MAX sessions are surfaced in the
 dashboard as MAX chats. The namespace for a native session is per channel and
 peer; it never folds MAX into a cross-channel unified bucket.
+If provider startup fails before a turn is recorded, MAX writes the inbound
+user row and a fixed error row into the linked dashboard chat and durable
+history, then sends the same fixed failure notice in MAX. The error contains
+no provider exception or credential text. The same privacy gate prevents this
+failure record in restricted sessions.
 `/sessions` shows recent MAX sessions; `/agent [name]` selects the shared agent
 bucket. Direct dashboard-session ID adoption, group chats, uploads, buttons,
 streaming edits and remote connection verification are not implemented.

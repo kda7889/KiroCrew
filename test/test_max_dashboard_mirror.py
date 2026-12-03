@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from chat_test_helpers import _make_state
+
 from kiro_crew.dashboard.channel_slots import project_channel_turn_live
 from kiro_crew.dashboard.chat_persistence import _save_slot_to_history
 from kiro_crew.dashboard.state import row_mid
@@ -102,16 +102,58 @@ def test_slot_save_before_max_writer_does_not_duplicate_rows(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_failed_max_turn_does_not_appear_as_successful_exchange(tmp_path):
+async def test_failed_max_turn_keeps_user_message_and_error_in_linked_chat(tmp_path):
     state = _make_state(tmp_path)
     key = "dashboard:chat-1"
     slot = state.get_or_create_slot(name="chat-1", linked_session_key=key)
     dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
     dispatch.dashboard_state = state
 
-    await dispatch._record_turn(
-        TurnRecord("failed", key, "kirocrew", "from MAX", "partial reply", False)
-    )
+    await dispatch._record_failed_turn(key, "kirocrew", "from MAX")
+
+    assert [(row["role"], row["content"]) for row in slot.messages[-2:]] == [
+        ("user", "from MAX"),
+        ("error", "Ответ не получен. Проверьте состояние агента."),
+    ]
+    assert _save_slot_to_history(state, slot, force=True)
+    rows = [
+        json.loads(line)
+        for line in state.conversation_log._path(key).read_text(encoding="utf-8").splitlines()
+        if json.loads(line).get("role") in {"user", "error"}
+    ]
+    assert [(row["role"], row["content"]) for row in rows] == [
+        ("user", "from MAX"),
+        ("error", "Ответ не получен. Проверьте состояние агента."),
+    ]
+    assert [row_mid(row) for row in rows] == [row_mid(row) for row in slot.messages[-2:]]
+
+
+@pytest.mark.asyncio
+async def test_failed_max_turn_without_open_slot_is_durable(tmp_path):
+    state = _make_state(tmp_path)
+    key = "dashboard:closed-chat"
+    dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
+    dispatch.dashboard_state = state
+
+    await dispatch._record_failed_turn(key, "kirocrew", "from MAX")
+
+    rows = [
+        json.loads(line)
+        for line in state.conversation_log._path(key).read_text(encoding="utf-8").splitlines()
+        if json.loads(line).get("role") in {"user", "error"}
+    ]
+    assert [row["role"] for row in rows] == ["user", "error"]
+
+
+@pytest.mark.asyncio
+async def test_failed_max_turn_in_restricted_chat_is_not_saved(tmp_path):
+    state = _make_state(tmp_path)
+    key = "dashboard:private"
+    slot = state.get_or_create_slot(name="private", linked_session_key=key, memory_mode="incognito")
+    dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
+    dispatch.dashboard_state = state
+
+    await dispatch._record_failed_turn(key, "kirocrew", "private")
 
     assert not slot.messages
     assert not state.conversation_log.has_messages(key)

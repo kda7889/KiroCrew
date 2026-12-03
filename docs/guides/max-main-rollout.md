@@ -124,6 +124,14 @@ on testserver for rollback. The server's `kirocrew` service pins the versioned
 running gateway. Kiro model sign-in is a separate prerequisite from MAX
 connectivity.
 
+For a linked chat that receives a MAX message but shows no model reply, inspect
+the gateway journal for the provider failure. `codex login status` reports a
+stored sign-in even when its access token is expired; verify the Codex backend
+with a harmless read-only `codex exec` request under the service user. A 401
+`token_expired` requires that user's `codex login --device-auth` flow. Kiro's
+Google sign-in and Codex's sign-in are separate. After re-authentication, send
+one ordinary MAX message and verify its user row and reply in the linked chat.
+
 The max.4 source suite passed **180 tests** (including the build recipe tests); the isolated installed-wheel suite
 passed **148 tests** with the root host-isolation fixtures retained. Regression
 coverage includes real configuration defaults, request ID zero, session trust,
