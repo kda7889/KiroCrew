@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="MaxLinkedChatDefinitions" targetNamespace="https://kirocrew.dev/process/max-linked-chat">
+  <bpmn:process id="MaxLinkedChat" name="MAX linked chat exchange" isExecutable="false">
+    <bpmn:documentation>Descriptive KiroCrew behavior, not a Camunda deployment. The owner is already paired and the MAX message is admitted. The gateway projects and durably records the owner's message before agent startup. The agent may take time or fail. On answer, the gateway adds the reply to the same dashboard transcript and sends it to MAX. On failure, it adds a fixed error row and sends a fixed notice without exposing provider details. Restricted sessions remain unwritten. Implementation: src/kiro_crew/max/dispatch.py; contract: docs/system-specs/modules/messaging.md.</bpmn:documentation>
+    <bpmn:laneSet id="LinkedChatRoles">
+      <bpmn:lane id="MaxOwnerLane" name="MAX owner"><bpmn:flowNodeRef>LinkedStart</bpmn:flowNodeRef><bpmn:flowNodeRef>SendText</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="LinkedGatewayLane" name="KiroCrew gateway and dashboard"><bpmn:flowNodeRef>AdmitText</bpmn:flowNodeRef><bpmn:flowNodeRef>ShowUser</bpmn:flowNodeRef><bpmn:flowNodeRef>AnswerReady</bpmn:flowNodeRef><bpmn:flowNodeRef>ShowReply</bpmn:flowNodeRef><bpmn:flowNodeRef>ShowError</bpmn:flowNodeRef><bpmn:flowNodeRef>LinkedMerge</bpmn:flowNodeRef><bpmn:flowNodeRef>LinkedEnd</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="AgentLane" name="Selected agent"><bpmn:flowNodeRef>RunAgent</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="LinkedStart" name="Message" />
+    <bpmn:userTask id="SendText" name="Owner sends text in MAX" />
+    <bpmn:serviceTask id="AdmitText" name="Admit linked text" />
+    <bpmn:serviceTask id="ShowUser" name="Show user text now and save" />
+    <bpmn:serviceTask id="RunAgent" name="Run selected agent" />
+    <bpmn:exclusiveGateway id="AnswerReady" name="Answer?" />
+    <bpmn:serviceTask id="ShowReply" name="Show reply in chat and MAX" />
+    <bpmn:serviceTask id="ShowError" name="Show error in chat and MAX" />
+    <bpmn:exclusiveGateway id="LinkedMerge" name="Turn finished" />
+    <bpmn:endEvent id="LinkedEnd" name="Visible" />
+    <bpmn:sequenceFlow id="LinkedF1" sourceRef="LinkedStart" targetRef="SendText" />
+    <bpmn:sequenceFlow id="LinkedF2" sourceRef="SendText" targetRef="AdmitText" />
+    <bpmn:sequenceFlow id="LinkedF3" sourceRef="AdmitText" targetRef="ShowUser" />
+    <bpmn:sequenceFlow id="LinkedF4" sourceRef="ShowUser" targetRef="RunAgent" />
+    <bpmn:sequenceFlow id="LinkedF5" sourceRef="RunAgent" targetRef="AnswerReady" />
+    <bpmn:sequenceFlow id="LinkedF6" sourceRef="AnswerReady" targetRef="ShowReply" name="yes" />
+    <bpmn:sequenceFlow id="LinkedF7" sourceRef="AnswerReady" targetRef="ShowError" name="failed" />
+    <bpmn:sequenceFlow id="LinkedF8" sourceRef="ShowReply" targetRef="LinkedMerge" />
+    <bpmn:sequenceFlow id="LinkedF9" sourceRef="ShowError" targetRef="LinkedMerge" />
+    <bpmn:sequenceFlow id="LinkedF10" sourceRef="LinkedMerge" targetRef="LinkedEnd" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="MaxLinkedChatDiagram">
+    <bpmndi:BPMNPlane id="MaxLinkedChatPlane" bpmnElement="MaxLinkedChat">
+      <bpmndi:BPMNShape id="DI_MaxOwnerLane" bpmnElement="MaxOwnerLane" isHorizontal="true"><dc:Bounds x="20" y="25" width="1390" height="145" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_LinkedGatewayLane" bpmnElement="LinkedGatewayLane" isHorizontal="true"><dc:Bounds x="20" y="170" width="1390" height="195" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_AgentLane" bpmnElement="AgentLane" isHorizontal="true"><dc:Bounds x="20" y="365" width="1390" height="145" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_LinkedStart" bpmnElement="LinkedStart"><dc:Bounds x="55" y="80" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_SendText" bpmnElement="SendText"><dc:Bounds x="130" y="60" width="165" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_AdmitText" bpmnElement="AdmitText"><dc:Bounds x="335" y="228" width="150" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_ShowUser" bpmnElement="ShowUser"><dc:Bounds x="520" y="228" width="170" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_RunAgent" bpmnElement="RunAgent"><dc:Bounds x="725" y="398" width="165" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_AnswerReady" bpmnElement="AnswerReady"><dc:Bounds x="930" y="241" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_ShowReply" bpmnElement="ShowReply"><dc:Bounds x="1015" y="192" width="165" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_ShowError" bpmnElement="ShowError"><dc:Bounds x="1015" y="282" width="165" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_LinkedMerge" bpmnElement="LinkedMerge"><dc:Bounds x="1215" y="241" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DI_LinkedEnd" bpmnElement="LinkedEnd"><dc:Bounds x="1325" y="248" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="DI_LinkedF1" bpmnElement="LinkedF1"><di:waypoint x="91" y="98" /><di:waypoint x="130" y="98" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF2" bpmnElement="LinkedF2"><di:waypoint x="295" y="98" /><di:waypoint x="410" y="98" /><di:waypoint x="410" y="228" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF3" bpmnElement="LinkedF3"><di:waypoint x="485" y="266" /><di:waypoint x="520" y="266" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF4" bpmnElement="LinkedF4"><di:waypoint x="690" y="266" /><di:waypoint x="807" y="266" /><di:waypoint x="807" y="398" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF5" bpmnElement="LinkedF5"><di:waypoint x="890" y="436" /><di:waypoint x="955" y="436" /><di:waypoint x="955" y="291" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF6" bpmnElement="LinkedF6"><di:waypoint x="955" y="241" /><di:waypoint x="955" y="230" /><di:waypoint x="1015" y="230" /><bpmndi:BPMNLabel><dc:Bounds x="980" y="180" width="50" height="20" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF7" bpmnElement="LinkedF7"><di:waypoint x="955" y="291" /><di:waypoint x="955" y="320" /><di:waypoint x="1015" y="320" /><bpmndi:BPMNLabel><dc:Bounds x="970" y="294" width="65" height="20" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF8" bpmnElement="LinkedF8"><di:waypoint x="1180" y="230" /><di:waypoint x="1240" y="230" /><di:waypoint x="1240" y="241" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF9" bpmnElement="LinkedF9"><di:waypoint x="1180" y="320" /><di:waypoint x="1240" y="320" /><di:waypoint x="1240" y="291" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DI_LinkedF10" bpmnElement="LinkedF10"><di:waypoint x="1265" y="266" /><di:waypoint x="1325" y="266" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -114,12 +114,17 @@ answer only the current session's pending request; missing or expired requests
 deny. `/stop` records the owner's stop with the shared per-sender queue token and
 asks the session manager to stop before cancelling the adapter task. `/new`
 reserves its generation durably. A MAX conversation bound to a dashboard session
-routes ordinary inbound turns to that session. Each completed user/assistant pair
-is projected into the open dashboard slot and persisted under the same row IDs,
-so the live view and a later reload show one ordered exchange. A restricted
+routes ordinary inbound turns to that session. An admitted inbound user row is
+projected into the open dashboard slot and persisted before the agent starts;
+the assistant row follows when the answer arrives. The live slot and durable
+transcript reuse the same row IDs. The live view and a later reload show one
+ordered exchange without making the owner wait for the model to see the
+question. A restricted
 dashboard session remains unwritten. Native MAX sessions are surfaced in the
 dashboard as MAX chats. The namespace for a native session is per channel and
 peer; it never folds MAX into a cross-channel unified bucket.
+The descriptive [linked-chat process](../../architecture/max-linked-chat.bpmn)
+and adjacent SVG show the immediate user row, agent wait and outcome paths.
 If provider startup fails before a turn is recorded, MAX writes the inbound
 user row and a fixed error row into the linked dashboard chat and durable
 history, then sends the same fixed failure notice in MAX. The error contains
