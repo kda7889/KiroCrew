@@ -23,6 +23,82 @@ def _rows(state, key):
 
 
 @pytest.mark.asyncio
+async def test_linked_max_user_message_is_live_before_agent_answers(tmp_path):
+    state = _make_state(tmp_path)
+    key = "dashboard:chat-1"
+    slot = state.get_or_create_slot(name="chat-1", linked_session_key=key)
+    notes = []
+    state._broadcast = notes.append
+    dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
+    dispatch.dashboard_state = state
+
+    user_mid = await dispatch._begin_turn(key, "kirocrew", "from MAX")
+
+    assert user_mid == row_mid(slot.messages[-1])
+    assert [(row["role"], row["content"]) for row in slot.messages] == [("user", "from MAX")]
+    assert [(row["role"], row["content"]) for row in _rows(state, key)] == [("user", "from MAX")]
+    assert [note["role"] for note in notes if note.get("_type") == "chat_message"] == ["user"]
+    assert _save_slot_to_history(state, slot, force=True)
+
+    await dispatch._record_turn(
+        TurnRecord("answered", key, "kirocrew", "expanded prompt", "reply to MAX", False),
+        user_mid=user_mid,
+        inbound_text="from MAX",
+    )
+
+    assert [(row["role"], row["content"]) for row in slot.messages] == [
+        ("user", "from MAX"),
+        ("assistant", "reply to MAX"),
+    ]
+    assert _save_slot_to_history(state, slot, force=True)
+    rows = _rows(state, key)
+    assert [(row["role"], row["content"]) for row in rows] == [
+        ("user", "from MAX"),
+        ("assistant", "reply to MAX"),
+    ]
+    assert [row_mid(row) for row in rows] == [row_mid(row) for row in slot.messages]
+    assert [note["role"] for note in notes if note.get("_type") == "chat_message"] == [
+        "user",
+        "assistant",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_failed_max_turn_reuses_early_user_row(tmp_path):
+    state = _make_state(tmp_path)
+    key = "dashboard:chat-1"
+    slot = state.get_or_create_slot(name="chat-1", linked_session_key=key)
+    dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
+    dispatch.dashboard_state = state
+
+    user_mid = await dispatch._begin_turn(key, "kirocrew", "from MAX")
+    await dispatch._record_failed_turn(key, "kirocrew", "from MAX", user_mid=user_mid)
+
+    assert [row["role"] for row in slot.messages] == ["user", "error"]
+    assert _save_slot_to_history(state, slot, force=True)
+    rows = [
+        json.loads(line)
+        for line in state.conversation_log._path(key).read_text(encoding="utf-8").splitlines()
+        if json.loads(line).get("role") in {"user", "error"}
+    ]
+    assert [row["role"] for row in rows] == ["user", "error"]
+    assert [row_mid(row) for row in rows] == [row_mid(row) for row in slot.messages]
+
+
+@pytest.mark.asyncio
+async def test_restricted_max_inbound_is_not_projected_early(tmp_path):
+    state = _make_state(tmp_path)
+    key = "dashboard:private"
+    slot = state.get_or_create_slot(name="private", linked_session_key=key, memory_mode="incognito")
+    dispatch = MaxDispatcher(state.sessions, None, None, state.conversation_log)
+    dispatch.dashboard_state = state
+
+    assert await dispatch._begin_turn(key, "kirocrew", "private") is None
+    assert not slot.messages
+    assert not state.conversation_log.has_messages(key)
+
+
+@pytest.mark.asyncio
 async def test_linked_max_turn_is_live_and_durable_once(tmp_path):
     state = _make_state(tmp_path)
     key = "dashboard:chat-1"

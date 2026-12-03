@@ -263,12 +263,13 @@ class MaxDispatcher:
         renderer = MaxRenderer(transport, uid, key)
         decider = TextReplyApprovalDecider(key, self.sessions)
         recorded_answer = False
+        inbound_mid: str | None = None
 
         async def record_turn(record):
             nonlocal recorded_answer
             if record.kind != "failed":
                 recorded_answer = True
-            await self._record_turn(record)
+            await self._record_turn(record, user_mid=inbound_mid, inbound_text=text)
 
         turn = ChannelTurn(
             channel_type="max",
@@ -292,7 +293,7 @@ class MaxDispatcher:
 
         async def report_failure():
             try:
-                await self._record_failed_turn(key, agent, text)
+                await self._record_failed_turn(key, agent, text, user_mid=inbound_mid)
             except Exception:
                 logging.getLogger(__name__).warning(
                     "MAX failed turn could not be recorded", exc_info=True
@@ -305,8 +306,10 @@ class MaxDispatcher:
                 )
 
         async def run():
-            started.set()
+            nonlocal inbound_mid
             try:
+                inbound_mid = await self._begin_turn(key, agent, text)
+                started.set()
                 outcome = await drive_turn(
                     turn, sessions=self.sessions, ctx_builder=self.ctx_builder
                 )
@@ -317,8 +320,10 @@ class MaxDispatcher:
                 ):
                     await report_failure()
             except asyncio.CancelledError:
+                started.set()
                 raise
             except Exception:  # noqa: BLE001 -- report a fixed error without provider secrets
+                started.set()
                 await report_failure()
             finally:
                 entry = pending_for(key, uid)
@@ -369,12 +374,41 @@ class MaxDispatcher:
         )
         return chosen
 
-    async def _record_turn(self, record) -> None:
-        if record.kind == "failed" or self.conv_log is None:
-            return
+    async def _begin_turn(self, key, agent, text) -> str | None:
+        if self.conv_log is None:
+            return None
         from kiro_crew.dashboard.channel_slots import project_channel_turn_live
         from kiro_crew.dashboard.handlers._shared import _probe_persisted_session
-        from kiro_crew.history import _redact_at_write_boundary
+        from kiro_crew.history import _redact_at_write_boundary, mint_row_mid
+        from kiro_crew.messaging.upload_gate import session_is_restricted
+
+        if await session_is_restricted(
+            self.dashboard_state,
+            key,
+            persisted_probe=_probe_persisted_session,
+            unknown_denies=False,
+        ):
+            return None
+        user = await asyncio.to_thread(_redact_at_write_boundary, "user", text)
+        mids = project_channel_turn_live(self.dashboard_state, key, user, "", broadcast_user=True)
+        user_mid = mids[0] if mids else mint_row_mid()
+
+        def persist():
+            with self.conv_log.atomic_appends(key):
+                self.conv_log.append_if_absent(key, "user", user, agent=agent, mid=user_mid)
+
+        await asyncio.to_thread(persist)
+        return user_mid
+
+    async def _record_turn(self, record, *, user_mid=None, inbound_text=None) -> None:
+        if record.kind == "failed" or self.conv_log is None:
+            return
+        from kiro_crew.dashboard.channel_slots import (
+            project_channel_row_live,
+            project_channel_turn_live,
+        )
+        from kiro_crew.dashboard.handlers._shared import _probe_persisted_session
+        from kiro_crew.history import _redact_at_write_boundary, mint_row_mid
         from kiro_crew.messaging.upload_gate import session_is_restricted
 
         key = record.session_key
@@ -387,16 +421,41 @@ class MaxDispatcher:
             return
         user, reply = await asyncio.to_thread(
             lambda: (
-                _redact_at_write_boundary("user", record.user_text),
+                _redact_at_write_boundary(
+                    "user", inbound_text if inbound_text is not None else record.user_text
+                ),
                 _redact_at_write_boundary("assistant", record.reply_text),
             )
         )
+        if user_mid is not None:
+            assistant_mid = (
+                project_channel_row_live(self.dashboard_state, key, "assistant", reply, "msg msg-a")
+                if reply
+                else None
+            )
+
+            def persist():
+                with self.conv_log.atomic_appends(key):
+                    self.conv_log.append_if_absent(
+                        key, "user", user, agent=record.agent, mid=user_mid
+                    )
+                    if reply:
+                        self.conv_log.append_if_absent(
+                            key,
+                            "assistant",
+                            reply,
+                            agent=record.agent,
+                            mid=assistant_mid or mint_row_mid(),
+                        )
+
+            await asyncio.to_thread(persist)
+            return
         mirror_mids = project_channel_turn_live(
             self.dashboard_state, key, user, reply, broadcast_user=True
         )
         await asyncio.to_thread(self._persist, key, user, reply, record.agent, mirror_mids)
 
-    async def _record_failed_turn(self, key, agent, text) -> None:
+    async def _record_failed_turn(self, key, agent, text, *, user_mid=None) -> None:
         if self.conv_log is None:
             return
         from kiro_crew.dashboard.channel_slots import (
@@ -416,7 +475,11 @@ class MaxDispatcher:
             return
         user = await asyncio.to_thread(_redact_at_write_boundary, "user", text)
         error = "Ответ не получен. Проверьте состояние агента."
-        mids = project_channel_turn_live(self.dashboard_state, key, user, "", broadcast_user=True)
+        mids = (
+            project_channel_turn_live(self.dashboard_state, key, user, "", broadcast_user=True)
+            if user_mid is None
+            else None
+        )
         error_mid = project_channel_row_live(
             self.dashboard_state, key, "error", error, "msg msg-err"
         )
@@ -424,7 +487,11 @@ class MaxDispatcher:
         def persist():
             with self.conv_log.atomic_appends(key):
                 self.conv_log.append_if_absent(
-                    key, "user", user, agent=agent, mid=mids[0] if mids else mint_row_mid()
+                    key,
+                    "user",
+                    user,
+                    agent=agent,
+                    mid=user_mid or (mids[0] if mids else mint_row_mid()),
                 )
                 self.conv_log.append_if_absent(
                     key, "error", error, agent=agent, mid=error_mid or mint_row_mid()

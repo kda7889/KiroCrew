@@ -302,8 +302,8 @@ async def test_failed_provider_start_records_inbound_and_notifies_max(monkeypatc
     router.transport = MaxTransport(Wire(), OwnerAccess([42], lambda uid: None), None, None)
     recorded = []
 
-    async def record(key, agent, text):
-        recorded.append((key, agent, text))
+    async def record(key, agent, text, *, user_mid=None):
+        recorded.append((key, agent, text, user_mid))
 
     monkeypatch.setattr(router, "_record_failed_turn", record)
     await router.handle_message(InboundMessage("max", "42", "42", "from MAX"))
@@ -597,6 +597,28 @@ def test_pairing_model_and_svg_are_consistent():
     assert len(parsed.findall(".//{http://www.w3.org/2000/svg}polyline")) == len(flows)
     assert "MaxConversation" in svg.with_suffix(".bpmn").read_text()
     assert "Owner replies 1 / 2 / 3" in svg.read_text()
+
+
+def test_max_linked_chat_diagram_matches_its_editable_source():
+    import runpy
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    render = runpy.run_path(str(root / "scripts/render-max-flow.py"))["render"]
+    bpmn = root / "docs/architecture/max-linked-chat.bpmn"
+    svg = bpmn.with_suffix(".svg")
+    model = ET.parse(bpmn).getroot()
+    ns = {
+        "b": "http://www.omg.org/spec/BPMN/20100524/MODEL",
+        "d": "http://www.omg.org/spec/BPMN/20100524/DI",
+    }
+    process = model.find("b:process", ns)
+    assert process is not None and process.get("isExecutable") == "false"
+    assert len(process.findall("b:sequenceFlow", ns)) == len(
+        model.findall("d:BPMNDiagram/d:BPMNPlane/d:BPMNEdge", ns)
+    )
+    assert svg.read_text(encoding="utf-8") == render(bpmn)
 
 
 @pytest.mark.asyncio
